@@ -359,7 +359,8 @@ export default function AdminCatalogPage() {
     if (name.trim().length < 2) return setError('Informe o nome do produto.');
     if (!brandId) return setError('Escolha a marca.');
     if (!Number.isFinite(basePrice) || basePrice <= 0) return setError('Informe um preço válido.');
-    if (code && !/^\d{8,14}$/.test(code)) return setError('O código de barras deve ter de 8 a 14 dígitos.');
+    if (!code) return setError('Informe o código de barras.');
+    if (!/^\d{8,14}$/.test(code)) return setError('O código de barras deve ter de 8 a 14 dígitos.');
     if (!image) return setError('Adicione a foto do produto.');
 
     setSaving(true);
@@ -369,7 +370,7 @@ export default function AdminCatalogPage() {
       const product = await createCatalogProduct({
         name: name.trim(),
         brandId: Number(brandId),
-        barCode: code || undefined,
+        barCode: code,
         brandSku: brandSku.trim() || undefined,
         description: description.trim() || undefined,
         basePrice,
@@ -436,7 +437,9 @@ export default function AdminCatalogPage() {
                 />
               </label>
               <label className={labelClass}>
-                Código de barras (opcional)
+                <span>
+                  Código de barras <span className="text-danger">*</span>
+                </span>
                 <input
                   className={inputClass}
                   inputMode="numeric"

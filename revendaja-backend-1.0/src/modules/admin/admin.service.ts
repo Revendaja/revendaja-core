@@ -262,13 +262,11 @@ export class AdminService {
     if (!(await adminRepository.findBrandId(input.brandId))) {
       throw new NotFoundError('Marca não encontrada.');
     }
-    if (input.barCode) {
-      const existing = await adminRepository.findProductByBarCode(input.barCode);
-      if (existing) {
-        throw new ConflictError(
-          `Já existe um produto com esse código de barras: ${existing.name} (#${existing.id}).`,
-        );
-      }
+    const existing = await adminRepository.findProductByBarCode(input.barCode);
+    if (existing) {
+      throw new ConflictError(
+        `Já existe um produto com esse código de barras: ${existing.name} (#${existing.id}).`,
+      );
     }
     return adminRepository.createCatalogProduct(input);
   }

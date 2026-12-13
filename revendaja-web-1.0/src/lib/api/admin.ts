@@ -191,7 +191,7 @@ export function getAdminLatency() {
 export type NewCatalogProduct = {
   name: string;
   brandId: number;
-  barCode?: string;
+  barCode: string;
   brandSku?: string;
   description?: string;
   basePrice: number;

@@ -27,13 +27,11 @@ const optionalText = (max: number) =>
 export const adminCreateCatalogProductSchema = z.object({
   name: z.string().trim().min(2).max(160),
   brandId: z.number().int().positive(),
-  // Código de barras: só dígitos (8 a 14), como a busca do app espera.
+  // Código de barras: obrigatório, só dígitos (8 a 14), como a busca do app espera.
   barCode: z
-    .string()
+    .string({ error: 'Informe o código de barras.' })
     .trim()
-    .regex(/^\d{8,14}$/, 'O código de barras deve ter de 8 a 14 dígitos.')
-    .optional()
-    .or(z.literal('').transform(() => undefined)),
+    .regex(/^\d{8,14}$/, 'O código de barras deve ter de 8 a 14 dígitos.'),
   brandSku: optionalText(80),
   description: optionalText(2000),
   basePrice: z.number().positive().max(100000),
