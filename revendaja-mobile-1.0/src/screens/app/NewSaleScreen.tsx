@@ -6,13 +6,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
 import ProductImage from '../../components/ProductImage';
+import SaleSuccessModal from '../../components/SaleSuccessModal';
+import StepperButton from '../../components/StepperButton';
 import { Banner, PrimaryButton } from '../../components/AuthForm';
 import { createSale } from '../../api/sales';
 import { listStoreProducts } from '../../api/storeProducts';
 import { listCatalogProducts } from '../../api/catalog';
 import { getErrorMessage, isApiError } from '../../api/errors';
 import { queryKeys } from '../../api/queryKeys';
-import type { CatalogProduct, CreateSaleInput, NewSalePaymentMethod, StoreProduct } from '../../api/types';
+import type { CatalogProduct, CreateSaleInput, NewSalePaymentMethod, SaleDetail, StoreProduct } from '../../api/types';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useSubmitting } from '../../hooks/useSubmitting';
 import { useStoreAccessGuard } from '../../products/useStoreAccessGuard';
@@ -81,6 +83,8 @@ export default function NewSaleScreen({ navigation }: Props) {
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  // Venda recém-registrada: enquanto preenchida, mostra a confirmação.
+  const [completedSale, setCompletedSale] = useState<SaleDetail | null>(null);
 
   // Busca de produto (nome ou código de barras): a mesma pesquisa do servidor, com debounce na digitação.
   const [productQuery, setProductQuery] = useState('');
@@ -275,7 +279,7 @@ export default function NewSaleScreen({ navigation }: Props) {
       try {
         // Mesma venda, nova tentativa (rede/timeout/toque duplo) → mesmo id; venda diferente → id novo.
         const clientRequestId = attempt.idFor(saleContentKey(content));
-        const { replayed } = await guard(() => createSale({ clientRequestId, ...content }));
+        const { sale, replayed } = await guard(() => createSale({ clientRequestId, ...content }));
         attempt.reset();
 
         // 201: o servidor baixou o estoque agora → desconta localmente. 200 (mesma venda repetida): a baixa já
@@ -287,7 +291,7 @@ export default function NewSaleScreen({ navigation }: Props) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.sales.all() });
         void queryClient.invalidateQueries({ queryKey: queryKeys.home() });
         resetForm();
-        navigation.navigate('FinancasStack');
+        setCompletedSale(sale);
       } catch (error) {
         // 400/404/409: o servidor recusou (nada foi gravado) e o usuário vai ajustar → id novo no reenvio.
         // Sem resposta (rede/timeout) ou 5xx: pode ter gravado → o retry reaproveita o mesmo id.
@@ -595,28 +599,23 @@ export default function NewSaleScreen({ navigation }: Props) {
                       </Text>
                     </View>
                     <View className="flex-row items-center bg-ink-50 rounded-full">
-                      <Pressable
+                      <StepperButton
+                        kind="remove"
                         onPress={() => changeQuantity(line, -1)}
                         disabled={loading}
-                        accessibilityRole="button"
+                        dimmed={false}
                         accessibilityLabel={`Diminuir ${line.item.product.name}`}
-                        className="w-8 h-8 items-center justify-center"
-                      >
-                        <Ionicons name="remove" size={16} color="#3A3D4D" />
-                      </Pressable>
+                      />
                       <Text className="text-sm font-bold text-ink-900 text-center" style={{ minWidth: 24, paddingHorizontal: 2 }}>
                         {line.quantity}
                       </Text>
-                      <Pressable
+                      <StepperButton
+                        kind="add"
                         onPress={() => changeQuantity(line, 1)}
                         disabled={loading || line.quantity >= available}
-                        accessibilityRole="button"
+                        dimmed={line.quantity >= available}
                         accessibilityLabel={`Aumentar ${line.item.product.name}`}
-                        className="w-8 h-8 rounded-full bg-primary-500 items-center justify-center"
-                        style={{ opacity: line.quantity >= available ? 0.4 : 1 }}
-                      >
-                        <Ionicons name="add" size={16} color="#fff" />
-                      </Pressable>
+                      />
                     </View>
                   </View>
                 );
@@ -634,6 +633,15 @@ export default function NewSaleScreen({ navigation }: Props) {
           )}
           <PrimaryButton label="Finalizar Venda" onPress={handleSubmit} loading={loading} />
         </View>
+
+        <SaleSuccessModal
+          sale={completedSale}
+          onViewSales={() => {
+            setCompletedSale(null);
+            navigation.navigate('FinancasStack');
+          }}
+          onNewSale={() => setCompletedSale(null)}
+        />
 
         <BarcodeScannerModal
           visible={scannerVisible}

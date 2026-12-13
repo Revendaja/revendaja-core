@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { TOUCH_SIZE } from '../../components/StepperButton';
 import { useAuth } from '../../auth/AuthContext';
 import { getErrorMessage } from '../../api/errors';
 import { queryKeys } from '../../api/queryKeys';
@@ -118,14 +119,20 @@ export default function StoreScreen({ navigation }: Props) {
             </Text>
           )}
 
-          <View className="bg-ink-50 rounded-xl px-3 py-2.5 flex-row items-center justify-between mb-3">
+          <View className="bg-ink-50 rounded-xl px-3 flex-row items-center justify-between mb-3">
             <View className="flex-row items-center flex-1 mr-2" style={{ gap: 6 }}>
               <Ionicons name="link-outline" size={16} color="#6B7089" />
               <Text className="text-xs text-ink-500 flex-1" numberOfLines={1}>
                 {store?.catalogLink.replace(/^https?:\/\//, '')}
               </Text>
             </View>
-            <Pressable className="flex-row items-center gap-1" onPress={copyLink}>
+            <Pressable
+              className="flex-row items-center justify-end gap-1"
+              style={{ height: TOUCH_SIZE, minWidth: 72 }}
+              onPress={copyLink}
+              accessibilityRole="button"
+              accessibilityLabel="Copiar o link da vitrine"
+            >
               <Ionicons
                 name={linkCopied ? 'checkmark' : 'copy-outline'}
                 size={16}

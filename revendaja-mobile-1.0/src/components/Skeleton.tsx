@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, View } from 'react-native';
 import type { DimensionValue, ViewStyle } from 'react-native';
+import { TOUCH_SIZE } from './StepperButton';
 
 // Retângulo cinza pulsante: bloco básico pra montar telas de carregamento que já imitam o layout
 // real (evita o "pulo" quando os dados chegam, e parece mais rápido que um spinner solto no meio da tela).
@@ -78,7 +79,7 @@ export function ProductCardSkeleton() {
       <View className="h-px bg-ink-100 my-3" />
       <View className="flex-row items-center justify-between">
         <SkeletonBlock width={120} height={12} />
-        <SkeletonBlock width={80} height={28} radius={999} />
+        <SkeletonBlock width={112} height={TOUCH_SIZE} radius={999} />
       </View>
     </View>
   );

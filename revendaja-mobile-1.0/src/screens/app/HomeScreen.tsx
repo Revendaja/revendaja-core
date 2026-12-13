@@ -9,6 +9,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import GoalPickerModal from '../../components/GoalPickerModal';
 import { ErrorState } from '../../components/ListStates';
 import { HomeSkeleton } from '../../components/Skeleton';
+import { TOUCH_SIZE } from '../../components/StepperButton';
 import { useAuth } from '../../auth/AuthContext';
 import { getErrorMessage } from '../../api/errors';
 import { getHome } from '../../api/home';
@@ -233,7 +234,8 @@ export default function HomeScreen({ navigation }: Props) {
                 )}
               </View>
 
-              <View className="flex-row items-center justify-between mt-1.5">
+              {/* Margens negativas: "Ver extrato" ganha área de toque sem afastar o resto do cartão. */}
+              <View className="flex-row items-center justify-between -mt-2 -mb-3">
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -243,7 +245,8 @@ export default function HomeScreen({ navigation }: Props) {
                   {Platform.OS === 'android' ? 'Só as vendas já recebidas' : 'Considera só as vendas já recebidas'}
                 </Text>
                 <Pressable
-                  className="flex-row items-center gap-1"
+                  className="flex-row items-center gap-1 pl-3"
+                  style={{ height: TOUCH_SIZE }}
                   onPress={() => navigation.navigate('FinancasStack')}
                   accessibilityRole="button"
                 >
