@@ -31,6 +31,9 @@ type StorefrontQueries = Pick<
   | 'recordVisit'
   | 'countVisitsSince'
   | 'listProducts'
+  | 'countStoreProducts'
+  | 'getOrCreateShareList'
+  | 'findShareListProductIds'
   | 'getProduct'
   | 'listRelated'
   | 'listCategories'
@@ -96,11 +99,17 @@ export class StorefrontService {
     const settings = await this.stores.getSettings(store.id);
     if (!settings) throw storeNotFound();
 
+    // `?lista=` (link curto) vira os ids gravados; código que não existe nesta loja = lista vazia.
+    const ids = query.list
+      ? ((await this.storefront.findShareListProductIds(store.id, query.list)) ?? [])
+      : query.ids;
+
     const { items, total } = await this.storefront.listProducts(store.id, {
       hideOutOfStock: settings.hideOutOfStock,
       search: query.search,
       categoryId: query.category,
       brandId: query.brand,
+      ids,
       page: query.page,
       pageSize: query.pageSize,
     });
@@ -195,6 +204,24 @@ export class StorefrontService {
   }
 
   // Aparência da vitrine (painel): o que está valendo, os padrões e o que a loja personalizou.
+  // Link curto dos produtos que a consultora selecionou no app (`<vitrine>/?lista=<código>`).
+  async createShareList(
+    userId: string,
+    productIds: string[],
+  ): Promise<{ code: string; url: string }> {
+    const store = await this.getOwnStoreOrThrow(userId);
+    const unique = [...new Set(productIds)];
+    if ((await this.storefront.countStoreProducts(store.id, unique)) !== unique.length) {
+      throw new AppError(
+        'Algum produto selecionado não pertence à sua loja.',
+        400,
+        'INVALID_PRODUCTS',
+      );
+    }
+    const code = await this.storefront.getOrCreateShareList(store.id, unique);
+    return { code, url: `${store.catalogLink.replace(/\/+$/, '')}/?lista=${code}` };
+  }
+
   async getCustomization(userId: string): Promise<StorefrontCustomization> {
     const store = await this.getOwnStoreOrThrow(userId);
     return this.buildCustomization(

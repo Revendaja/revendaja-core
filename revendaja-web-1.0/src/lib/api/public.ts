@@ -17,11 +17,13 @@ export type StorefrontFilter = { type: 'category' | 'brand'; id: string } | null
 
 export function getStorefront(
   handle: string,
-  options: { search?: string; page?: number; pageSize?: number; filter?: StorefrontFilter } = {},
+  options: { search?: string; page?: number; pageSize?: number; filter?: StorefrontFilter; ids?: string[]; list?: string } = {},
 ) {
   const trimmed = options.search?.trim();
   const query = buildQuery({
     search: trimmed ? trimmed : undefined,
+    ids: options.ids?.length ? options.ids.join(',') : undefined,
+    list: options.list,
     category: options.filter?.type === 'category' ? options.filter.id : undefined,
     brand: options.filter?.type === 'brand' ? options.filter.id : undefined,
     page: options.page ?? 1,

@@ -85,6 +85,9 @@ function build() {
     recordVisit: jest.fn().mockResolvedValue(undefined),
     countVisitsSince: jest.fn().mockResolvedValue(0),
     listProducts: jest.fn().mockResolvedValue({ items: [], total: 0 }),
+    countStoreProducts: jest.fn().mockResolvedValue(0),
+    getOrCreateShareList: jest.fn().mockResolvedValue('aB3dE6gH'),
+    findShareListProductIds: jest.fn().mockResolvedValue(null),
     listCategories: jest.fn().mockResolvedValue([]),
     listBrands: jest.fn().mockResolvedValue([]),
     getProduct: jest.fn().mockResolvedValue(null),
@@ -108,6 +111,57 @@ async function errorOf(promise: Promise<unknown>): Promise<AppError> {
 }
 
 describe('StorefrontService', () => {
+  describe('link curto de produtos selecionados', () => {
+    const PRODUCT_B = '33333333-3333-4333-8333-333333333333';
+
+    it('cria a lista da própria loja e devolve a URL da vitrine com ?lista=', async () => {
+      const { storefront, service } = build();
+      storefront.countStoreProducts.mockResolvedValue(2);
+
+      const list = await service.createShareList('user-1', [PRODUCT_A, PRODUCT_B, PRODUCT_A]);
+
+      expect(storefront.countStoreProducts).toHaveBeenCalledWith('store-1', [PRODUCT_A, PRODUCT_B]);
+      expect(storefront.getOrCreateShareList).toHaveBeenCalledWith('store-1', [
+        PRODUCT_A,
+        PRODUCT_B,
+      ]);
+      expect(list).toEqual({
+        code: 'aB3dE6gH',
+        url: 'https://lealperfumaria.revendaja.com/?lista=aB3dE6gH',
+      });
+    });
+
+    it('recusa produto que não é da loja e não grava nada', async () => {
+      const { storefront, service } = build();
+      storefront.countStoreProducts.mockResolvedValue(1);
+
+      const error = await errorOf(service.createShareList('user-1', [PRODUCT_A, PRODUCT_B]));
+
+      expect(error.statusCode).toBe(400);
+      expect(error.code).toBe('INVALID_PRODUCTS');
+      expect(storefront.getOrCreateShareList).not.toHaveBeenCalled();
+    });
+
+    it('?lista= vira os ids gravados na hora de listar a vitrine', async () => {
+      const { storefront, service } = build();
+      storefront.findShareListProductIds.mockResolvedValue([PRODUCT_A, PRODUCT_B]);
+
+      await service.getStorefront('lealperfumaria', { list: 'aB3dE6gH', page: 1, pageSize: 20 });
+
+      expect(storefront.findShareListProductIds).toHaveBeenCalledWith('store-1', 'aB3dE6gH');
+      expect(storefront.listProducts.mock.calls[0][1].ids).toEqual([PRODUCT_A, PRODUCT_B]);
+    });
+
+    it('código que não existe nesta loja: lista vazia (nunca a vitrine inteira)', async () => {
+      const { storefront, service } = build();
+      storefront.findShareListProductIds.mockResolvedValue(null);
+
+      await service.getStorefront('lealperfumaria', { list: 'zzzzzzzz', page: 1, pageSize: 20 });
+
+      expect(storefront.listProducts.mock.calls[0][1].ids).toEqual([]);
+    });
+  });
+
   describe('página de detalhes do produto', () => {
     const product = { id: PRODUCT_A, name: 'Malbec', brand: 'O Boticário' };
 

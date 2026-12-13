@@ -8,17 +8,19 @@ import BarcodeScannerModal from '../../components/BarcodeScannerModal';
 import OptionsSheetModal from '../../components/OptionsSheetModal';
 import type { SheetOption } from '../../components/OptionsSheetModal';
 import ProductImage from '../../components/ProductImage';
+import StepperButton from '../../components/StepperButton';
 import { EmptyState, ErrorState, ListFooter } from '../../components/ListStates';
 import { ProductCardSkeleton, SkeletonRows } from '../../components/Skeleton';
 import { getErrorMessage, isApiError } from '../../api/errors';
 import { queryKeys } from '../../api/queryKeys';
 import { listCatalogProducts } from '../../api/catalog';
 import { listStoreCategories } from '../../api/storeCategories';
-import { listStoreProducts, STORE_PRODUCTS_PAGE_SIZE } from '../../api/storeProducts';
+import { createShareList, listStoreProducts, STORE_PRODUCTS_PAGE_SIZE } from '../../api/storeProducts';
 import type { StoreProductSort } from '../../api/storeProducts';
 import type { StoreProduct } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useSubmitting } from '../../hooks/useSubmitting';
 import { usePaginatedList } from '../../hooks/usePaginatedList';
 import { useStockStepper } from '../../hooks/useStockStepper';
 import { useStoreProducts } from '../../products/StoreProductsContext';
@@ -185,19 +187,15 @@ function ProductCard({
         </View>
 
         <View className="flex-row items-center bg-ink-50 rounded-full">
-          <Pressable
+          <StepperButton
+            kind="remove"
             onPress={(e) => {
               e.stopPropagation();
               stepper.decrement();
             }}
             disabled={stock <= 0}
-            accessibilityRole="button"
             accessibilityLabel="Diminuir estoque"
-            className="w-8 h-8 items-center justify-center"
-            style={{ opacity: stock <= 0 ? 0.4 : 1 }}
-          >
-            <Ionicons name="remove" size={16} color="#3A3D4D" />
-          </Pressable>
+          />
           <Text
             className="text-sm font-bold text-ink-900 text-center"
             style={{ minWidth: 24, paddingHorizontal: 2, opacity: stepper.saving ? 0.6 : 1 }}
@@ -205,19 +203,15 @@ function ProductCard({
           >
             {stock}
           </Text>
-          <Pressable
+          <StepperButton
+            kind="add"
             onPress={(e) => {
               e.stopPropagation();
               stepper.increment();
             }}
             disabled={stock >= STOCK_MAX}
-            accessibilityRole="button"
             accessibilityLabel="Aumentar estoque"
-            className="w-8 h-8 rounded-full bg-primary-500 items-center justify-center"
-            style={{ opacity: stock >= STOCK_MAX ? 0.4 : 1 }}
-          >
-            <Ionicons name="add" size={16} color="#fff" />
-          </Pressable>
+          />
         </View>
       </View>
     </Pressable>
@@ -225,6 +219,29 @@ function ProductCard({
 }
 
 const SEARCH_DEBOUNCE_MS = 400;
+// Mesmo teto da API da vitrine (`ids`): é o que cabe num link com os ids dentro dele (plano B, sem rede).
+const MAX_SHARED_PRODUCTS = 150;
+// A partir daqui o link com os ids ficaria comprido: pede à API um link curto (`?lista=`).
+const SHORT_LINK_MIN_PRODUCTS = 8;
+
+const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+// UUID (36 caracteres) -> os 16 bytes em base64url (22 caracteres), para o link caber mais produtos.
+// A API da vitrine decodifica de volta. Se não for um UUID, devolve o texto como veio.
+function compactId(uuid: string): string {
+  const hex = uuid.replace(/-/g, '');
+  if (!/^[0-9a-f]{32}$/i.test(hex)) return uuid;
+  const bytes: number[] = [];
+  for (let i = 0; i < 32; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const chunk = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += BASE64URL[(chunk >> 18) & 63] + BASE64URL[(chunk >> 12) & 63];
+    if (i + 1 < bytes.length) out += BASE64URL[(chunk >> 6) & 63];
+    if (i + 2 < bytes.length) out += BASE64URL[chunk & 63];
+  }
+  return out;
+}
 
 export default function CatalogScreen({ navigation }: Props) {
   const store = useStoreProducts();
@@ -247,6 +264,8 @@ export default function CatalogScreen({ navigation }: Props) {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [autoSelectingAll, setAutoSelectingAll] = useState(false);
+  // Criar o link curto depende da rede: mostra que está trabalhando e ignora um segundo toque.
+  const sharing = useSubmitting();
 
   // A busca é no servidor (nome ou código de barras). Termo vazio = lista principal; nunca envia `search` vazio.
   const term = debouncedQuery.trim();
@@ -325,7 +344,7 @@ export default function CatalogScreen({ navigation }: Props) {
   const allFilteredSelected =
     !hasMore && filtered.length > 0 && filtered.every((item) => selectedIds.has(item.id));
 
-  function handleShareSelected() {
+  async function handleShareSelected() {
     const selected = filtered.filter((item) => selectedIds.has(item.id));
     if (selected.length === 0) return;
 
@@ -336,6 +355,51 @@ export default function CatalogScreen({ navigation }: Props) {
       const categoryLink = `${storeLink.replace(/\/+$/, '')}/?categoria=${categoryId}`;
       const message = `Nossos ${activeCategoryName.toLowerCase()}:\n${categoryLink}`;
       Share.share({ message }).catch(() => {
+        // Fechar/cancelar o share sheet não é erro.
+      });
+      return;
+    }
+
+    // Busca ativa com todos os resultados selecionados: manda o link da vitrine já pesquisando o mesmo termo.
+    if (isSearching && storeLink && allFilteredSelected && filter === 'all') {
+      const searchLink = `${storeLink.replace(/\/+$/, '')}/?busca=${encodeURIComponent(term)}`;
+      const SMALL_WORDS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'para', 'com', 'em']);
+      const pretty = term
+        .replace(/\s+/g, ' ')
+        .toLowerCase()
+        .split(' ')
+        .map((word, index) =>
+          index > 0 && SMALL_WORDS.has(word) ? word : word.charAt(0).toUpperCase() + word.slice(1),
+        )
+        .join(' ');
+      Share.share({ message: `Confira nossos produtos: ${pretty}\n${searchLink}` }).catch(() => {
+        // Fechar/cancelar o share sheet não é erro.
+      });
+      return;
+    }
+
+    // Muitos produtos: link curto guardado no servidor (o tamanho não cresce com a seleção). Sem rede ou com erro,
+    // cai no link com os ids (até o limite) e, acima dele, na lista em texto.
+    if (storeLink && selected.length >= SHORT_LINK_MIN_PRODUCTS) {
+      let shortUrl: string | null = null;
+      try {
+        shortUrl = (await createShareList(selected.map((item) => item.id))).url;
+      } catch {
+        // Sem rede ou erro da API: segue para o plano B abaixo.
+      }
+      if (shortUrl) {
+        Share.share({ message: `Separei esses produtos para você:\n${shortUrl}` }).catch(() => {
+          // Fechar/cancelar o share sheet não é erro.
+        });
+        return;
+      }
+    }
+
+    // Seleção avulsa (até o limite): um link só da vitrine, já mostrando só os produtos escolhidos.
+    if (storeLink && selected.length <= MAX_SHARED_PRODUCTS) {
+      const productsLink = `${storeLink.replace(/\/+$/, '')}/?produtos=${selected.map((item) => compactId(item.id)).join(',')}`;
+      const intro = selected.length === 1 ? 'Olha esse produto da nossa loja:' : 'Separei esses produtos para você:';
+      Share.share({ message: `${intro}\n${productsLink}` }).catch(() => {
         // Fechar/cancelar o share sheet não é erro.
       });
       return;
@@ -630,9 +694,11 @@ export default function CatalogScreen({ navigation }: Props) {
       {selectionMode && selectedIds.size > 0 && (
         <View style={{ position: 'absolute', left: 20, right: 20, bottom: 20, zIndex: 20 }}>
           <Pressable
-            onPress={handleShareSelected}
+            onPress={() => void sharing.run(handleShareSelected)}
+            disabled={sharing.loading}
             accessibilityRole="button"
             accessibilityLabel={`Compartilhar ${selectedIds.size} produtos selecionados no WhatsApp`}
+            accessibilityState={{ busy: sharing.loading, disabled: sharing.loading }}
             className="flex-row items-center justify-center gap-2 bg-primary-500 rounded-2xl h-14"
             style={{
               elevation: 4,
@@ -642,8 +708,14 @@ export default function CatalogScreen({ navigation }: Props) {
               shadowOffset: { width: 0, height: 4 },
             }}
           >
-            <Ionicons name="share-social-outline" size={18} color="#fff" />
-            <Text className="text-white text-sm font-bold">Compartilhar ({selectedIds.size})</Text>
+            {sharing.loading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Ionicons name="share-social-outline" size={18} color="#fff" />
+            )}
+            <Text className="text-white text-sm font-bold">
+              {sharing.loading ? 'Criando link...' : `Compartilhar (${selectedIds.size})`}
+            </Text>
           </Pressable>
         </View>
       )}

@@ -169,6 +169,7 @@ model Store {
   sales             Sale[]
   coupons           Coupon[]
   visits            StoreVisit[]
+  shareLists        ShareList[]
   goalNotifications StoreGoalNotification[]
   aiConversations   AiConversation[]
   aiActions         AiAction[]
@@ -482,6 +483,24 @@ model StoreVisit {
 
   @@index([storeId, createdAt])
   @@map("store_visits")
+}
+
+/// Lista de produtos compartilhada pelo app num link curto (`<vitrine>/?lista=<code>`): a consultora
+/// seleciona produtos, o app grava a lista e manda só o código. Guarda só os ids; a vitrine continua
+/// escondendo o que foi ocultado, congelado ou apagado. A mesma seleção na mesma loja reaproveita o
+/// código (`signature` = hash dos ids ordenados).
+model ShareList {
+  id         String   @id @default(uuid())
+  storeId    String   @map("store_id")
+  code       String   @unique
+  signature  String
+  productIds String[] @map("product_ids")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, signature])
+  @@map("share_lists")
 }
 
 /// Categoria de conteúdo da notificação (independente de quem recebe — ALL/PLAN/USER é resolvido

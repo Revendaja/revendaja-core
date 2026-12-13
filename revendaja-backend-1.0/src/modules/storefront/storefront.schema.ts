@@ -18,14 +18,60 @@ export const storefrontProductParamsSchema = storefrontParamsSchema.extend({
   productId: z.string().uuid(),
 });
 
+// Teto de produtos num link compartilhado (a URL precisa caber no WhatsApp).
+export const MAX_SHARED_PRODUCTS = 150;
+
+// Código do link curto: 8 caracteres alfanuméricos (base62).
+export const SHARE_CODE_PATTERN = /^[0-9A-Za-z]{8}$/;
+
+// Os ids do link podem vir como UUID (36 caracteres) ou compactos: os 16 bytes do UUID em base64url
+// (22 caracteres), para caber mais produtos na mesma URL. Devolve null se não for nenhum dos dois.
+export function decodeSharedProductId(token: string): string | null {
+  if (z.string().uuid().safeParse(token).success) return token.toLowerCase();
+  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
+  const hex = Buffer.from(token, 'base64url').toString('hex');
+  if (hex.length !== 32) return null;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export const storefrontQuerySchema = z.object({
   // Nome ou código de barras (mesma regra da busca de produtos da loja).
   search: z.string().trim().min(1).optional(),
   // Atalhos de categoria da vitrine: só os produtos dessa categoria própria da loja / dessa marca.
   category: z.string().uuid().optional(),
   brand: z.coerce.number().int().positive().optional(),
+  // Link de "produtos selecionados" (compartilhado pelo app): ids separados por vírgula.
+  ids: z
+    .string()
+    .transform((value, ctx) => {
+      const tokens = value
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean);
+      const ids = tokens.map(decodeSharedProductId);
+      if (ids.some((id) => id === null)) {
+        ctx.addIssue({ code: 'custom', message: 'Link de produtos inválido.' });
+        return z.NEVER;
+      }
+      return ids as string[];
+    })
+    .pipe(z.array(z.string().uuid()).min(1).max(MAX_SHARED_PRODUCTS))
+    .optional(),
+  // Link curto de produtos selecionados (`?lista=<código>`), criado por POST /store/share-lists.
+  list: z.string().regex(SHARE_CODE_PATTERN).optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(60).default(20),
+});
+
+// Lista compartilhada: o app manda os ids dos produtos da loja e recebe o link curto.
+export const MAX_SHARE_LIST_PRODUCTS = 500;
+export const createShareListSchema = z.object({
+  productIds: z.array(z.string().uuid()).min(1).max(MAX_SHARE_LIST_PRODUCTS),
+});
+export const shareListResponseSchema = z.object({
+  code: z.string(),
+  // Link pronto para compartilhar: `<vitrine da loja>/?lista=<code>`.
+  url: z.string(),
 });
 
 const MAX_INSTALLMENTS = 24;
@@ -213,6 +259,7 @@ export const storeStatsResponseSchema = z.object({
 });
 
 export type StorefrontParams = z.infer<typeof storefrontParamsSchema>;
+export type CreateShareListBody = z.infer<typeof createShareListSchema>;
 export type StorefrontQuery = z.infer<typeof storefrontQuerySchema>;
 export type OnlineOrderBody = z.infer<typeof onlineOrderSchema>;
 

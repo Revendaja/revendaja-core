@@ -95,6 +95,41 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Link de busca (ex.: compartilhado pelo app): `?busca=<termo>` abre a vitrine já pesquisando por ele.
+  useEffect(() => {
+    const term = new URLSearchParams(window.location.search).get('busca')?.trim().slice(0, 100);
+    if (!term) return;
+    setSearchTerm(term);
+    const timer = window.setTimeout(() => scrollToSection(SECTION_IDS.catalog), 300);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Link de produtos selecionados (compartilhado pelo app): `?produtos=<id>,<id>` mostra só esses produtos.
+  const [sharedIds, setSharedIds] = useState<string[] | null>(null);
+  // Link curto (`?lista=<código>`): a lista fica guardada no servidor, então o link tem sempre o mesmo tamanho.
+  const [sharedList, setSharedList] = useState<string | null>(null);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('lista');
+    if (!code || !/^[0-9A-Za-z]{8}$/.test(code)) return;
+    setSharedList(code);
+    const timer = window.setTimeout(() => scrollToSection(SECTION_IDS.catalog), 300);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get('produtos');
+    if (!raw) return;
+    const ids = raw
+      .split(',')
+      .map((id) => id.trim())
+      // UUID completo ou o id compacto (22 caracteres) que o app gera; a API decodifica.
+      .filter((id) => /^([0-9a-f-]{36}|[A-Za-z0-9_-]{22})$/i.test(id))
+      .slice(0, 150);
+    if (ids.length === 0) return;
+    setSharedIds(ids);
+    const timer = window.setTimeout(() => scrollToSection(SECTION_IDS.catalog), 300);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
@@ -245,7 +280,14 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
         setTotal(0);
       }
       try {
-        const data = await getStorefront(handle, { search: searchTerm, filter, page: nextPage, pageSize: STOREFRONT_PAGE_SIZE });
+        const data = await getStorefront(handle, {
+          search: searchTerm,
+          filter,
+          ids: sharedIds ?? undefined,
+          list: sharedList ?? undefined,
+          page: nextPage,
+          pageSize: STOREFRONT_PAGE_SIZE,
+        });
         if (seq !== searchSeq.current) return;
         setProducts((current) => (replace ? data.products.items : [...current, ...data.products.items]));
         setTotal(data.products.total);
@@ -256,7 +298,7 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
         if (seq === searchSeq.current) setLoadingList(false);
       }
     },
-    [handle, searchTerm, filter],
+    [handle, searchTerm, filter, sharedIds, sharedList],
   );
   useEffect(() => {
     if (firstRender.current) {
@@ -295,6 +337,8 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
   // Escolher um atalho filtra a lista de produtos e leva até ela.
   // Sem filtro (`null`) = "todos os produtos". Em qualquer caso a vitrine vira a página de resultados.
   function applyFilter(next: StorefrontFilter) {
+    setSharedIds(null);
+    setSharedList(null);
     setFilter(next);
     setSearchTerm('');
     setBrowseAll(next === null);
@@ -306,6 +350,8 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
   function goSection(id: string) {
     const fromResults = resultsMode;
     if (fromResults) {
+      setSharedIds(null);
+      setSharedList(null);
       setFilter(null);
       setSearchTerm('');
       setBrowseAll(false);
@@ -315,6 +361,8 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
 
   // Sai da página de resultados e volta à home da loja.
   function clearSearch() {
+    setSharedIds(null);
+    setSharedList(null);
     setFilter(null);
     setSearchTerm('');
     setBrowseAll(false);
@@ -326,6 +374,8 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
   function submitSearch(value: string) {
     const clean = value.trim();
     if (!clean) return;
+    setSharedIds(null);
+    setSharedList(null);
     setFilter(null);
     setBrowseAll(false);
     setSearchTerm(clean);
@@ -337,7 +387,7 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
   const hasMore = products.length < total;
 
   // Busca ou filtro ativo = página de resultados (padrão dos grandes e-commerces): some a home e fica só a lista.
-  const resultsMode = searchTerm !== '' || filter !== null || browseAll;
+  const resultsMode = searchTerm !== '' || filter !== null || browseAll || sharedIds !== null || sharedList !== null;
 
   const hasOffers = home.offers.products.length > 0;
   const hasNew = home.newArrivals.length > 0;
@@ -481,7 +531,13 @@ export function StorefrontView({ initial, home }: { initial: Storefront; home: S
                 ← Voltar para a loja
               </button>
               <h1 className="text-xl font-bold tracking-tight text-ink-900">
-                {searchTerm ? <>Resultados para “{searchTerm}”</> : (activeFilterName ?? 'Todos os produtos')}
+                {searchTerm ? (
+                  <>Resultados para “{searchTerm}”</>
+                ) : sharedIds || sharedList ? (
+                  'Produtos selecionados para você'
+                ) : (
+                  (activeFilterName ?? 'Todos os produtos')
+                )}
               </h1>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {activeFilterName && (

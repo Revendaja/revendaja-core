@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { storefrontService } from './storefront.service';
 import type {
+  CreateShareListBody,
   OnlineOrderBody,
   StorefrontParams,
   StorefrontProductParams,
@@ -14,6 +15,17 @@ export async function getStorefront(
 ) {
   const storefront = await storefrontService.getStorefront(request.params.handle, request.query);
   return reply.send(storefront);
+}
+
+export async function createShareList(
+  request: FastifyRequest<{ Body: CreateShareListBody }>,
+  reply: FastifyReply,
+) {
+  const list = await storefrontService.createShareList(
+    request.userId as string,
+    request.body.productIds,
+  );
+  return reply.status(201).send(list);
 }
 
 export async function getStorefrontProduct(

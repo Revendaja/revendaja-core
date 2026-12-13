@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../database/prisma';
 import { buildProductSearchFilter, findFuzzyStoreProductIds } from '../catalog/catalog.search';
@@ -10,6 +11,8 @@ interface ListProductsFilter {
   // Só os produtos dessa categoria própria da loja / dessa marca (atalhos da vitrine).
   categoryId?: string;
   brandId?: number;
+  // Só estes produtos (link de produtos selecionados). Os ocultos/congelados continuam de fora.
+  ids?: string[];
   page: number;
   pageSize: number;
 }
@@ -80,6 +83,16 @@ function visibleWhere(storeId: string, hideOutOfStock: boolean): Prisma.StorePro
   };
 }
 
+const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+// 8 caracteres aleatórios (~2,1e14 combinações): ninguém lista as listas por tentativa.
+function generateShareCode(): string {
+  const bytes = randomBytes(8);
+  let code = '';
+  for (const byte of bytes) code += BASE62[byte % BASE62.length];
+  return code;
+}
+
 export const storefrontRepository = {
   // Guarda só o momento da visita (sem dado do visitante).
   async recordVisit(storeId: string): Promise<void> {
@@ -94,6 +107,43 @@ export const storefrontRepository = {
 
   countVisitsSince(storeId: string, since: Date): Promise<number> {
     return prisma.storeVisit.count({ where: { storeId, createdAt: { gte: since } } });
+  },
+
+  // Quantos destes ids são produtos da loja (o app só pode compartilhar produtos da própria loja).
+  countStoreProducts(storeId: string, ids: string[]): Promise<number> {
+    return prisma.storeProduct.count({ where: { storeId, id: { in: ids } } });
+  },
+
+  // Devolve o link curto da seleção: a mesma seleção na mesma loja reaproveita o código.
+  async getOrCreateShareList(storeId: string, ids: string[]): Promise<string> {
+    const productIds = [...new Set(ids)].sort();
+    const signature = createHash('sha256').update(productIds.join(',')).digest('hex');
+    const where = { storeId_signature: { storeId, signature } };
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await prisma.shareList.findUnique({ where, select: { code: true } });
+      if (existing) return existing.code;
+      try {
+        const created = await prisma.shareList.create({
+          data: { storeId, signature, productIds, code: generateShareCode() },
+          select: { code: true },
+        });
+        return created.code;
+      } catch (error) {
+        // P2002 = código repetido (raro) ou a mesma seleção criada em paralelo: tenta de novo.
+        if ((error as { code?: string }).code !== 'P2002') throw error;
+      }
+    }
+    throw new Error('Não foi possível gerar o link da lista.');
+  },
+
+  // Ids da lista de um código. null = o código não existe nesta loja.
+  async findShareListProductIds(storeId: string, code: string): Promise<string[] | null> {
+    const list = await prisma.shareList.findFirst({
+      where: { storeId, code },
+      select: { productIds: true },
+    });
+    return list ? list.productIds : null;
   },
 
   async listProducts(
@@ -112,6 +162,7 @@ export const storefrontRepository = {
     const where: Prisma.StoreProductWhereInput = {
       ...visibleWhere(storeId, filter.hideOutOfStock),
       ...(filter.categoryId ? { categoryId: filter.categoryId } : {}),
+      ...(filter.ids ? { id: { in: filter.ids } } : {}),
       ...(filter.brandId ? { product: { brandId: filter.brandId } } : {}),
       // Um produto manual não tem `product` (relação com o catálogo): busca também pelo nome
       // próprio dele, senão ele nunca apareceria numa busca na vitrine.

@@ -3,6 +3,8 @@ import type { ZodTypeProvider } from '@fastify/type-provider-zod';
 import { authenticate } from '../../shared/middlewares/authenticate';
 import { requireVerified } from '../../shared/middlewares/requireVerified';
 import {
+  createShareListSchema,
+  shareListResponseSchema,
   onlineOrderResponseSchema,
   onlineOrderSchema,
   storefrontCustomizationResponseSchema,
@@ -17,6 +19,7 @@ import {
 import { updateStorefrontConfigSchema } from './storefront.config';
 import {
   createOnlineOrder,
+  createShareList,
   getStorefront,
   getStorefrontCustomization,
   getStorefrontHome,
@@ -134,6 +137,23 @@ export async function storefrontRoutes(app: FastifyInstance): Promise<void> {
     },
     getStoreStats,
   );
+  server.post(
+    '/store/share-lists',
+    {
+      preHandler: [authenticate, requireVerified('Confirme seu e-mail antes de gerenciar a loja.')],
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: {
+        tags: ['storefront'],
+        summary:
+          'Cria (ou reaproveita) o link curto dos produtos selecionados: devolve o código e a URL da vitrine com `?lista=<código>`.',
+        security: [{ bearerAuth: [] }],
+        body: createShareListSchema,
+        response: { 201: shareListResponseSchema },
+      },
+    },
+    createShareList,
+  );
+
   server.get(
     '/store/storefront',
     {

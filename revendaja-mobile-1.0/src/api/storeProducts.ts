@@ -29,6 +29,16 @@ export function listStoreProducts(
   return request<Paginated<StoreProduct>>(`/store/products${query}`, { auth: true });
 }
 
+// Link curto dos produtos selecionados: a API grava a lista e devolve `url` (`<vitrine>/?lista=<código>`),
+// sempre do mesmo tamanho. A mesma seleção devolve o mesmo link. Só aceita produtos da própria loja.
+export function createShareList(productIds: string[]) {
+  return request<{ code: string; url: string }>('/store/share-lists', {
+    method: 'POST',
+    body: { productIds },
+    auth: true,
+  });
+}
+
 // `productId` é o id numérico do produto do catálogo. `price` e `costPrice` em reais (número, não string).
 // `costPrice` é opcional: ausente ou null = "não informado" (0 é um custo válido). `stock` é inteiro de 0 a 1.000.000.
 export function addStoreProduct(input: { productId: number; price: number; stock: number; costPrice?: number | null }) {
