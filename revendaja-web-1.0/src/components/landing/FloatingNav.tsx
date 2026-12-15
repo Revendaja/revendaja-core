@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { MobileMenu } from './MobileMenu';
 
 const SECTIONS = [
   { id: 'funcionalidades', label: 'Funcionalidades' },
@@ -75,9 +76,12 @@ export function FloatingNav({ appHref = null }: { appHref?: string | null }) {
         ))}
       </nav>
 
-      <Link href={appHref ?? '/register'} className="lp-btn lp-btn-primary h-10 shrink-0 whitespace-nowrap px-5">
-        {appHref ? 'Ir para o painel' : 'Criar conta'}
-      </Link>
+      <div className="flex shrink-0 items-center gap-2">
+        <Link href={appHref ?? '/register'} className="lp-btn lp-btn-primary h-10 whitespace-nowrap px-4 sm:px-5">
+          {appHref ? 'Painel' : 'Criar conta'}
+        </Link>
+        <MobileMenu appHref={appHref} className="lg:hidden" />
+      </div>
     </div>
   );
 }

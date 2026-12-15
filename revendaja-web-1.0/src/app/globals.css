@@ -264,6 +264,21 @@ body {
   }
 }
 
+/* Menu do celular: se abre em círculo a partir do botão hambúrguer. */
+@media (prefers-reduced-motion: no-preference) {
+  .lp-menu[open] {
+    animation: lp-menu 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+@keyframes lp-menu {
+  from {
+    clip-path: circle(0% at calc(100% - 2.75rem) 2.5rem);
+  }
+  to {
+    clip-path: circle(150% at calc(100% - 2.75rem) 2.5rem);
+  }
+}
+
 /* FAQ abre e fecha deslizando (nos navegadores que suportam; nos demais abre direto). */
 .lp-faq {
   interpolate-size: allow-keywords;
