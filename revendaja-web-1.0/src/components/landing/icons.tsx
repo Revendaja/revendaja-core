@@ -1,5 +1,6 @@
 // Ícones de traço simples (24x24) usados só na landing.
 const PATHS = {
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   catalog: (
     <>
       <rect width="7" height="7" x="3" y="3" rx="1" />
