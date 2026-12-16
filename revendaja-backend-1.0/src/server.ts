@@ -3,6 +3,8 @@ import { env } from './config/env';
 import { apiDocsEnabled } from './config/security';
 import { connectDatabase, disconnectDatabase } from './database/prisma';
 import { notificationsProcessor } from './modules/notifications/notifications.worker';
+import { startCostAlerts } from './modules/costs/costs.alerts';
+import { startFiscalWorker } from './modules/fiscal/fiscal.worker';
 import { startOnlineOrderExpiration } from './modules/sales/sales.expiration';
 import { startVisitsCleanup } from './modules/storefront/storefront.cleanup';
 import { logger } from './shared/logger';
@@ -30,6 +32,9 @@ async function start(): Promise<void> {
     expirationHours: env.ONLINE_ORDER_EXPIRATION_HOURS,
   });
 
+  const fiscalWorker = startFiscalWorker();
+  const costAlerts = startCostAlerts();
+
   // Notificações nunca bloqueiam o boot do servidor: se o Redis estiver fora, só loga — venda e
   // estoque continuam funcionando normalmente, e a fila retoma sozinha quando o Redis voltar.
   const notificationsWorker = startNotificationsWorker(notificationsProcessor);
@@ -41,6 +46,8 @@ async function start(): Promise<void> {
     logger.info(`Recebido sinal ${signal}, encerrando o servidor...`);
     visitsCleanup.stop();
     orderExpiration.stop();
+    fiscalWorker.stop();
+    costAlerts.stop();
     await notificationsWorker.close();
     await notificationsQueue.close();
     await queueConnection.quit();

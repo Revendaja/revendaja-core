@@ -5,6 +5,7 @@ import {
   PlanLimitError,
 } from '../../shared/errors/AppError';
 import type { Paginated } from '../catalog/catalog.types';
+import { fiscalSaleHooks, type FiscalSaleHooks } from '../fiscal/fiscal.hooks';
 import { storeRepository, type StoreRepository } from '../store/store.repository';
 import { STORE_PLAN_LIMITS, STORE_PLAN_NAMES, type StorePlanLimits } from '../store/store.plans';
 import type { Store } from '../store/store.types';
@@ -71,6 +72,7 @@ export class SalesService {
   constructor(
     private readonly repository: SalesRepository = salesRepository,
     private readonly stores: StoreLookup = storeRepository,
+    private readonly fiscal: FiscalSaleHooks = fiscalSaleHooks,
   ) {}
 
   // `created` é false quando o `clientRequestId` já tinha uma venda (repetição do
@@ -79,7 +81,7 @@ export class SalesService {
     const store = await this.getOwnStoreOrThrow(userId);
     assertNoDuplicateItems(input.items);
 
-    return this.place(
+    const result = await this.place(
       {
         storeId: store.id,
         clientRequestId: input.clientRequestId,
@@ -100,6 +102,10 @@ export class SalesService {
       },
       'Produto não encontrado na sua loja.',
     );
+    // Também na repetição (`created: false`): se a primeira tentativa caiu antes de enfileirar a
+    // nota, esta enfileira; se não caiu, o hook não faz nada.
+    await this.fiscal.onSalePaid(store, result.sale, input.invoice ?? null);
+    return result;
   }
 
   // Pedido feito pelo CLIENTE na vitrine online (revendaja-web): sempre nasce PENDENTE (a loja
@@ -158,6 +164,11 @@ export class SalesService {
     if (sale.status === 'cancelled') {
       throw new ConflictError('Uma venda cancelada não pode ser editada.');
     }
+    if (sale.hasActiveInvoice) {
+      throw new ConflictError(
+        'Esta venda tem nota fiscal. Cancele a nota antes de editar a venda.',
+      );
+    }
 
     const method = input.paymentMethod ?? sale.paymentMethod;
     if (input.installments != null && method !== 'card') {
@@ -197,6 +208,7 @@ export class SalesService {
     if (sale.status === 'cancelled') {
       throw new ConflictError('Esta venda foi cancelada e não pode ser marcada como paga.');
     }
+    await this.fiscal.onSalePaid(store, sale, null);
     return sale;
   }
 
@@ -235,6 +247,10 @@ export class SalesService {
         return result.sale;
       case 'paid':
         throw new ConflictError('Uma venda já paga não pode ser cancelada.');
+      case 'has_invoice':
+        throw new ConflictError(
+          'Este pedido tem nota fiscal. Cancele a nota antes de cancelar o pedido.',
+        );
       case 'not_found':
         throw new NotFoundError('Venda não encontrada.');
     }
@@ -246,6 +262,11 @@ export class SalesService {
     const store = await this.getOwnStoreOrThrow(userId);
     const sale = await this.repository.findById(store.id, saleId);
     if (!sale) throw new NotFoundError('Venda não encontrada.');
+    if (sale.hasActiveInvoice) {
+      throw new ConflictError(
+        'Esta venda tem nota fiscal. Cancele a nota antes de excluir a venda.',
+      );
+    }
     if (sale.status === 'pending') await this.repository.cancel(store.id, saleId);
     await this.repository.remove(store.id, saleId);
   }

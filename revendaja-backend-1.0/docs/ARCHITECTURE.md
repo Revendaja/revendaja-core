@@ -447,6 +447,98 @@ inexistente responde **404 `STORE_NOT_FOUND`** e loja desativada **404 `STORE_OF
 
 Próximos passos naturais (fora de escopo por enquanto): bio/produtos/clientes da loja, vitrine pública, planos/assinatura.
 
+## Notas fiscais (`src/modules/fiscal`)
+
+Emissão de **NFC-e** (modelo 65) e **NF-e** (modelo 55) das vendas da loja, pelo emissor
+[Focus NFe](https://doc.focusnfe.com.br): ele assina o XML com o certificado A1 da loja e fala com a
+SEFAZ de cada estado. Só `fiscal.provider.ts` conhece a API dele.
+
+### Ligando o módulo
+
+| Variável                     | O que é                                                               |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `FOCUS_NFE_TOKEN`            | Token principal da conta do Revendajá na Focus NFe.                   |
+| `FISCAL_ENCRYPTION_KEY`      | 32+ caracteres (`openssl rand -base64 32`). Cifra os tokens no banco. |
+| `FOCUS_NFE_URL`              | Opcional. Padrão `https://api.focusnfe.com.br`.                       |
+| `FOCUS_NFE_HOMOLOGATION_URL` | Opcional. Padrão `https://homologacao.focusnfe.com.br`.               |
+
+Sem as duas primeiras o módulo fica desligado: as rotas que emitem respondem 503
+`FISCAL_NOT_CONFIGURED`, o painel avisa que não está disponível e o resto da API não muda. **Não troque
+`FISCAL_ENCRYPTION_KEY` depois que houver loja cadastrada**: os tokens guardados ficariam ilegíveis.
+Quais planos emitem está em `FISCAL_PLANS` (`store.plans.ts`, hoje só o Pro).
+
+### Tabelas
+
+- `fiscal_settings`: empresa emitente, preferências e os tokens dela no emissor (AES-256-GCM).
+  **Certificado A1, senha do certificado e CSC não são gravados**: passam pela API e seguem para o
+  emissor. `cnpj` é único: é o que impede outra conta de emitir em nome da mesma empresa.
+- `fiscal_tax_profiles`: grupos tributários (NCM, CEST, CFOP, CSOSN/CST, PIS, COFINS, IBS/CBS). Cada
+  produto usa o grupo dele (`store_products.fiscal_profile_id`) ou o padrão da loja; `ncm`/`cest` do
+  produto valem por cima dos do grupo.
+- `fiscal_invoices`: uma linha por nota. **Não é apagada** com a venda, a loja nem a conta (`SET NULL`):
+  o XML precisa ser guardado por pelo menos 5 anos.
+
+### Ciclo de vida de uma nota
+
+```
+            falta NCM, CPF, endereço...            corrigiu e pediu de novo
+pending ──────────────────────────────▶ action_required ─────────────────▶ pending
+   │
+   │ grava a referência e envia
+   ▼
+processing ──▶ authorized ──▶ cancelled
+   │
+   └─────────▶ rejected (pode tentar de novo) | denied
+```
+
+- **Uma nota viva por venda.** `active_sale_id` (único) fica preenchido em `pending`, `processing` e
+  `authorized`. Duas emissões simultâneas: o índice deixa passar uma e a outra recebe 409.
+- **Nunca reemitir às cegas.** A referência é gravada _antes_ de chamar o emissor. Se a resposta se
+  perde (timeout, queda, deploy), a nota fica em `processing` e a tentativa seguinte **consulta** essa
+  referência: se foi autorizada, adota o resultado; só reenvia se o emissor não a conhece.
+- **Fila no próprio banco.** `fiscal.worker.ts` roda a cada 30 s e pega as notas `pending`/`processing`
+  vencidas com um UPDATE condicional (`locked_until`), seguro com várias instâncias. Não usa Redis.
+- **Nada incompleto vai para a SEFAZ.** `fiscal.payload.ts` (função pura) monta a nota ou devolve a
+  lista do que falta, em português.
+
+### Relação com as vendas
+
+- Venda que fica **paga** (registrada pela loja ou pedido marcado como recebido) emite sozinha se a
+  loja ligou `autoEmit`. `POST /sales` aceita `invoice: { model, recipient }` para escolher o formato
+  daquela venda (`model: "none"` = sem nota). Venda manual com data de mais de 24 h não emite sozinha.
+- Venda com nota viva **não pode ser editada, cancelada nem apagada** (409): cancela-se a nota antes.
+  O job que expira pedidos online pendentes também pula esses pedidos.
+- Falha na nota nunca desfaz a venda. Se uma nota automática não sai, a loja recebe uma notificação.
+
+### O que o módulo ainda não faz
+
+- NF-e interestadual fora do Simples Nacional (exige cálculo de DIFAL): é recusada com aviso.
+- Devolução, NFS-e (serviço), contingência offline e TEF (cartão integrado).
+- ICMS fora de CSOSN 102/103/300/400/500 e CST 00/40/41/60.
+
+## Monitor de gastos (`src/modules/costs`)
+
+Página **Gastos** do painel admin (`/admin/gastos`): quanto a infraestrutura já custou no mês e quanto
+vai dar até o fim dele, em reais. Só administradoras acessam (`GET /admin/costs`,
+`PUT /admin/costs/settings`).
+
+| Serviço | De onde vem o número                                       | Variáveis                                                  |
+| ------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| Neon    | Consumo faturável da API deles × tabela de preços          | `MONITOR_NEON_API_KEY`, `MONITOR_NEON_PROJECT_ID`          |
+| Fly.io  | Máquinas e volumes ligados × tabela (não há API de fatura) | `MONITOR_FLY_TOKEN`, `MONITOR_FLY_ORG` (padrão `personal`) |
+| Upstash | O valor cobrado que a própria API deles informa            | `MONITOR_UPSTASH_EMAIL`, `MONITOR_UPSTASH_API_KEY`         |
+| S3      | Tamanho do bucket × preço por GB (só armazenamento)        | as `AWS_*` que o app já usa                                |
+| OpenAI  | Tokens registrados em `ai_usage` × preço do modelo         | `OPENAI_API_KEY`                                           |
+
+- Cada provedor é uma fonte em `costs.sources.ts`, **onde também ficam os preços** (dezembro de 2026).
+  Sem a chave, o serviço aparece como "não conectado"; se um falha, os outros continuam.
+- Leituras ficam em cache na memória (15 min; 6 h no S3). O botão Atualizar ignora o cache.
+- A previsão é linear: o que acumula com o uso é projetado pela fração do mês que já passou.
+- **Avisos:** `costs.alerts.ts` roda de 6 em 6 horas, **só em produção**, e manda e-mail às contas
+  `admin` quando um gasto chega a 80% do limite, passa dele ou a previsão passa. Um aviso por
+  serviço, nível e mês (índice único em `cost_alerts`). Não encurte o intervalo à toa: cada rodada
+  consulta o banco e impede o Neon de dormir.
+
 ## Notificações (`src/modules/notifications`)
 
 Notificações **in-app** (persistidas, listáveis, com lido/não lido) e **push** (Expo). Modelo de

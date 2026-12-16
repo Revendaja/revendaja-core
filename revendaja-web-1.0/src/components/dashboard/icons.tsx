@@ -3,7 +3,8 @@ export type IconName =
   | 'store' | 'edit' | 'globe' | 'user' | 'card' | 'star' | 'logout' | 'dots' | 'userPlus'
   | 'smile' | 'layout' | 'chevronDown' | 'chevrons' | 'car' | 'plane' | 'chartLine' | 'lock'
   | 'search' | 'flag' | 'trash' | 'check' | 'download' | 'sparkle' | 'command' | 'menu' | 'perfume' | 'eye' | 'copy' | 'externalLink'
-  | 'pix' | 'cash' | 'barcode' | 'basket' | 'minus' | 'close' | 'clock' | 'ticket';
+  | 'pix' | 'cash' | 'barcode' | 'basket' | 'minus' | 'close' | 'clock' | 'ticket'
+  | 'file' | 'percent' | 'shield';
 
 const PATHS: Record<IconName, React.ReactNode> = {
   grid: (<><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>),
@@ -52,6 +53,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
   basket: (<><path d="M3 10h18l-1.5 9a2 2 0 0 1-2 1.7H6.5a2 2 0 0 1-2-1.7z" /><path d="M8 10 10 4M16 10 14 4M9 14v4M15 14v4" /></>),
   minus: <path d="M5 12h14" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  file: (<><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></>),
+  percent: (<><path d="M19 5 5 19" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /></>),
+  shield: (<><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" /><path d="m9 12 2 2 4-4" /></>),
 };
 
 export function Icon({

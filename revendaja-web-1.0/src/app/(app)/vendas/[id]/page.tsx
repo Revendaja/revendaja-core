@@ -13,6 +13,7 @@ import { buildCustomerMessage } from '@/lib/utils/saleMessage';
 import { formatDateFull, formatTime, PAYMENT_CHIPS, PAYMENT_ICON, paymentLabel, roundMoney } from '@/lib/utils/sales';
 import { Icon } from '@/components/dashboard/icons';
 import { PageHeader } from '@/components/products/FormParts';
+import { SaleInvoiceCard } from '@/components/fiscal/SaleInvoiceCard';
 
 const STATUS_STYLE: Record<SaleStatusValue, { bg: string; text: string; label: string }> = {
   paid: { bg: 'bg-success-soft', text: 'text-success', label: 'Recebido' },
@@ -52,6 +53,8 @@ export default function SaleDetailPage() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.sales() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.home() });
     void queryClient.invalidateQueries({ queryKey: queryKeys.allStoreProducts() });
+    // Marcar como recebido pode colocar a nota fiscal na fila.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.fiscal() });
   }
 
   const markPaidMutation = useMutation({
@@ -345,6 +348,8 @@ function SaleView({
           <p className="text-sm font-semibold text-white/85">Total da venda</p>
           <p className="mt-1 text-2xl font-extrabold text-white">{formatCurrency(sale.total)}</p>
         </section>
+
+        <SaleInvoiceCard sale={sale} />
 
         {isPending && !cancelConfirming && (
           <>

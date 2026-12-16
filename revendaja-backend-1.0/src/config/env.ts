@@ -156,6 +156,60 @@ const envSchema = z
     // Documentação interativa (/docs). Ausente: ligada fora de produção e desligada em produção.
     API_DOCS_ENABLED: z.enum(['true', 'false']).optional(),
 
+    // Notas fiscais (módulo `fiscal`, emissor Focus NFe). Sem FOCUS_NFE_TOKEN ou sem
+    // FISCAL_ENCRYPTION_KEY o módulo fica desligado (rotas respondem 503) e o resto da API sobe
+    // normalmente. FOCUS_NFE_TOKEN é o token principal da conta do Revendajá no emissor.
+    // FISCAL_ENCRYPTION_KEY cifra os tokens de cada empresa no banco: gere com
+    // `openssl rand -base64 32` e não troque depois (os tokens guardados ficariam ilegíveis).
+    FOCUS_NFE_TOKEN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    FISCAL_ENCRYPTION_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined)
+      .refine((value) => value === undefined || value.length >= 32, {
+        message: 'FISCAL_ENCRYPTION_KEY deve ter pelo menos 32 caracteres.',
+      }),
+    FOCUS_NFE_URL: z.string().url().default('https://api.focusnfe.com.br'),
+    FOCUS_NFE_HOMOLOGATION_URL: z.string().url().default('https://homologacao.focusnfe.com.br'),
+
+    // Monitor de gastos (módulo `costs`, página Gastos do painel admin). Tudo opcional: o serviço sem
+    // chave aparece na página como "não conectado". As chaves só precisam de acesso de leitura. O
+    // prefixo MONITOR_ evita choque com as FLY_* que o próprio Fly injeta e com as do flyctl.
+    MONITOR_NEON_API_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    MONITOR_NEON_PROJECT_ID: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    MONITOR_NEON_URL: z.string().url().default('https://console.neon.tech/api/v2'),
+    MONITOR_FLY_TOKEN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    MONITOR_FLY_ORG: z.string().trim().min(1).default('personal'),
+    MONITOR_FLY_URL: z.string().url().default('https://api.machines.dev'),
+    MONITOR_UPSTASH_EMAIL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    MONITOR_UPSTASH_API_KEY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => value || undefined),
+    MONITOR_UPSTASH_URL: z.string().url().default('https://api.upstash.com'),
+
     // Assistente de IA (módulo `ai`, OpenAI). Sem OPENAI_API_KEY as rotas /ai respondem 503; o
     // resto da API sobe normalmente.
     OPENAI_API_KEY: z

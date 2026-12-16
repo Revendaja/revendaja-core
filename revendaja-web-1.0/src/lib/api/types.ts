@@ -150,6 +150,165 @@ export type CreateSaleInput = {
   // Data da venda (ISO). Sem ela, o servidor usa agora.
   soldAt?: string;
   items: { storeProductId: string; quantity: number }[];
+  // Nota fiscal desta venda. Sem o campo, vale a emissão automática configurada pela loja.
+  invoice?: SaleInvoiceChoice;
+};
+
+// ---------------------------------------------------------------------------
+// Notas fiscais (/fiscal)
+// ---------------------------------------------------------------------------
+
+export type FiscalModel = 'nfce' | 'nfe';
+export type FiscalEnvironment = 'homologacao' | 'producao';
+export type FiscalRegime = 'simples_nacional' | 'simples_excesso' | 'regime_normal' | 'mei';
+export type FiscalPrintFormat = 'mm80' | 'mm58' | 'a4';
+
+export type FiscalAddress = {
+  zipCode: string;
+  street: string;
+  number: string;
+  complement?: string | null;
+  district: string;
+  city: string;
+  state: string;
+};
+
+export type FiscalRecipient = {
+  document?: string | null;
+  name?: string | null;
+  email?: string | null;
+  address?: FiscalAddress | null;
+};
+
+export type SaleInvoiceChoice = {
+  model: 'none' | FiscalModel;
+  recipient?: FiscalRecipient | null;
+};
+
+export type FiscalPreferences = {
+  environment: FiscalEnvironment;
+  autoEmit: boolean;
+  defaultModel: FiscalModel;
+  printFormat: FiscalPrintFormat;
+  // Código da SEFAZ para cartão à vista: 03 crédito, 04 débito.
+  cardPaymentCode: '03' | '04';
+  ibsCbsEnabled: boolean;
+  cbsRate: number;
+  ibsStateRate: number;
+  ibsCityRate: number;
+};
+
+export type FiscalCompany = {
+  cnpj: string;
+  legalName: string;
+  tradeName: string | null;
+  stateRegistration: string;
+  regime: FiscalRegime;
+  email: string | null;
+  phone: string | null;
+  zipCode: string;
+  street: string;
+  number: string;
+  complement: string | null;
+  district: string;
+  city: string;
+  state: string;
+};
+
+export type FiscalSettings = FiscalCompany &
+  FiscalPreferences & {
+    certificateExpiresAt: string | null;
+    hasCscProduction: boolean;
+    hasCscHomologation: boolean;
+  };
+
+export type FiscalOverview = {
+  // false = o servidor não tem o emissor configurado.
+  available: boolean;
+  planAllowed: boolean;
+  // true = empresa cadastrada, dá para emitir.
+  configured: boolean;
+  settings: FiscalSettings | null;
+};
+
+export type FiscalCsc = { id: string; code: string };
+export type FiscalNumbering = { series: string; nextNumber: number };
+
+export type SaveFiscalCompanyInput = {
+  company: FiscalCompany;
+  certificate?: { base64: string; password: string };
+  cscProduction?: FiscalCsc;
+  cscHomologation?: FiscalCsc;
+  numbering?: { nfce?: FiscalNumbering; nfe?: FiscalNumbering };
+};
+
+export type TaxProfileInput = {
+  name: string;
+  isDefault: boolean;
+  ncm: string | null;
+  cest: string | null;
+  origin: number;
+  cfop: string;
+  cfopInterstate: string;
+  icmsCode: string;
+  icmsRate: number;
+  pisCode: string;
+  pisRate: number;
+  cofinsCode: string;
+  cofinsRate: number;
+  ibsCbsCode: string;
+  ibsCbsClass: string;
+  unit: string;
+};
+
+export type TaxProfile = TaxProfileInput & { id: string };
+
+export type FiscalProduct = {
+  id: string;
+  name: string;
+  image: string | null;
+  ncm: string | null;
+  cest: string | null;
+  // null = usa o grupo padrão da loja.
+  profileId: string | null;
+};
+
+export type FiscalInvoiceStatus =
+  | 'pending'
+  | 'action_required'
+  | 'processing'
+  | 'authorized'
+  | 'rejected'
+  | 'denied'
+  | 'cancelled';
+
+export type FiscalInvoice = {
+  id: string;
+  saleId: string | null;
+  saleNumber: number;
+  model: FiscalModel;
+  environment: FiscalEnvironment;
+  status: FiscalInvoiceStatus;
+  total: number;
+  // Motivo da recusa ou o que falta preencher (pode ter várias linhas).
+  message: string | null;
+  accessKey: string | null;
+  number: string | null;
+  series: string | null;
+  recipient: FiscalRecipient | null;
+  authorizedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  corrections: { number: number | null; text: string; createdAt: string }[];
+  createdAt: string;
+};
+
+export type SaleWithoutInvoice = {
+  id: string;
+  number: number;
+  customerName: string;
+  total: number;
+  createdAt: string;
 };
 
 // Edição dos dados da venda (itens, total e estoque não mudam). Só os campos enviados são alterados.

@@ -43,6 +43,9 @@ export interface Sale extends SaleListItem {
   deliveryAddress: string | null;
   // Entrega paga em dinheiro: "troco para quanto". null = não precisa de troco.
   cashChangeFor: number | null;
+  // A venda tem nota fiscal emitida ou em emissão: não pode ser editada, cancelada nem apagada.
+  // Uso interno (não sai na resposta da API).
+  hasActiveInvoice?: boolean;
 }
 
 export interface CreateSaleData {
@@ -97,6 +100,8 @@ export type CancelSaleResult =
   | { kind: 'already_cancelled'; sale: Sale }
   // Venda paga não cancela.
   | { kind: 'paid'; sale: Sale }
+  // Pedido pendente com nota fiscal emitida ou em emissão: a nota precisa ser cancelada antes.
+  | { kind: 'has_invoice' }
   | { kind: 'not_found' };
 
 // Resultado tipado (e não exceções) porque quem decide o erro HTTP é o service.

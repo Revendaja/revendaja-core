@@ -1,4 +1,5 @@
 import { mailProvider, type MailProvider } from './mailProvider';
+import { costAlertEmail, type CostAlertEmailItem } from './templates/costAlert';
 import type { RenderedEmail } from './templates/layout';
 import { passwordChangedEmail } from './templates/passwordChanged';
 import { passwordResetEmail } from './templates/passwordReset';
@@ -49,6 +50,10 @@ export class MailService {
 
   sendPasswordChanged(to: MailRecipient): Promise<void> {
     return this.deliver(to, passwordChangedEmail({ name: to.name }));
+  }
+
+  sendCostAlert(to: MailRecipient, items: CostAlertEmailItem[], url: string): Promise<void> {
+    return this.deliver(to, costAlertEmail({ name: to.name, items, url }));
   }
 
   private deliver(to: MailRecipient, content: RenderedEmail): Promise<void> {

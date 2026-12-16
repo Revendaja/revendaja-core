@@ -241,3 +241,60 @@ export type AdminUnverifiedUser = {
 export function getAdminUnverifiedUsers() {
   return request<{ items: AdminUnverifiedUser[] }>('/admin/users/unverified', { auth: true });
 }
+
+// ---------------------------------------------------------------------------
+// Gastos com infraestrutura (página Gastos)
+// ---------------------------------------------------------------------------
+
+export type CostServiceId = 'neon' | 'fly' | 'upstash' | 's3' | 'openai';
+export type CostLimitKey = CostServiceId | 'total';
+// ok: dentro do limite. attention: perto. forecast: vai passar até o fim do mês. over: já passou.
+// none: sem limite definido ou sem dado.
+export type CostLevel = 'none' | 'ok' | 'attention' | 'forecast' | 'over';
+
+export type CostSettings = {
+  usdBrl: number;
+  // Limite mensal em R$. null = sem limite.
+  limits: Record<CostLimitKey, number | null>;
+};
+
+export type CostService = {
+  id: CostServiceId;
+  name: string;
+  // billed: o provedor informa o valor cobrado. estimated: calculado a partir do uso.
+  kind: 'billed' | 'estimated';
+  status: 'ok' | 'not_configured' | 'error';
+  error: string | null;
+  spentBrl: number | null;
+  forecastBrl: number | null;
+  limitBrl: number | null;
+  level: CostLevel;
+  lines: { label: string; brl: number | null }[];
+  warnings: string[];
+};
+
+export type AdminCosts = {
+  generatedAt: string;
+  month: string;
+  settings: CostSettings;
+  services: CostService[];
+  total: {
+    spentBrl: number;
+    forecastBrl: number;
+    limitBrl: number | null;
+    level: CostLevel;
+    missing: string[];
+  };
+  recipients: string[];
+};
+
+// A primeira leitura pode demorar: o servidor pergunta a cada provedor e lista o bucket do S3.
+const COSTS_TIMEOUT_MS = 90000;
+
+export function getAdminCosts(refresh = false) {
+  return request<AdminCosts>(`/admin/costs${refresh ? '?refresh=true' : ''}`, { auth: true, timeoutMs: COSTS_TIMEOUT_MS });
+}
+
+export function updateAdminCostSettings(settings: CostSettings) {
+  return request<AdminCosts>('/admin/costs/settings', { method: 'PUT', body: settings, auth: true, timeoutMs: COSTS_TIMEOUT_MS });
+}

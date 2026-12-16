@@ -1047,7 +1047,12 @@ describe('PATCH /sales/:id { status: "cancelled" } (cancela o pedido e devolve o
     expect(response.statusCode).toBe(200);
     expect(response.json().status).toBe('cancelled');
     expect(txSaleUpdateMany).toHaveBeenCalledWith({
-      where: { id: SALE_ID, storeId: 'store-1', status: 'pending' },
+      where: {
+        id: SALE_ID,
+        storeId: 'store-1',
+        status: 'pending',
+        fiscalInvoices: { none: { activeSaleId: { not: null } } },
+      },
       data: { status: 'cancelled' },
     });
   });

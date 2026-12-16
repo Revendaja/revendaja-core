@@ -23,6 +23,8 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { Icon } from '@/components/dashboard/icons';
 import { Banner, Field, MoneyField, PageHeader, TextInput } from '@/components/products/FormParts';
+import { SaleInvoiceChoice, type InvoiceChoiceState } from '@/components/fiscal/SaleInvoiceChoice';
+import { parseRecipient } from '@/lib/utils/fiscal';
 
 type CartLine = { item: StoreProduct; quantity: number };
 
@@ -47,6 +49,8 @@ export default function NewSalePage() {
   const [saleDate, setSaleDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<NewSalePaymentMethod>('pix');
   const [cart, setCart] = useState<CartLine[]>([]);
+  // null = a pessoa não mexeu na nota fiscal: vale a configuração da loja.
+  const [invoiceChoice, setInvoiceChoice] = useState<InvoiceChoiceState | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -165,6 +169,7 @@ export default function NewSalePage() {
     setProductQuery('');
     setNameError(null);
     setSaleDate('');
+    setInvoiceChoice(null);
     setFormError(null);
   }
 
@@ -199,11 +204,24 @@ export default function NewSalePage() {
       return;
     }
 
+    let invoice: CreateSaleInput['invoice'];
+    if (invoiceChoice?.model === 'none') {
+      invoice = { model: 'none' };
+    } else if (invoiceChoice) {
+      const parsed = parseRecipient(invoiceChoice.form, invoiceChoice.model);
+      if (!parsed.ok) {
+        setFormError(parsed.error);
+        return;
+      }
+      invoice = { model: invoiceChoice.model, recipient: parsed.recipient };
+    }
+
     // O servidor usa o preço atual do produto e define o status pelo pagamento — não enviamos preço nem status.
     const content: Omit<CreateSaleInput, 'clientRequestId'> = {
       customerName: name,
       paymentMethod,
       ...(soldAt ? { soldAt } : {}),
+      ...(invoice ? { invoice } : {}),
       items: cart.map((line) => ({ storeProductId: line.item.id, quantity: line.quantity })),
     };
 
@@ -218,6 +236,7 @@ export default function NewSalePage() {
         void queryClient.invalidateQueries({ queryKey: queryKeys.sales() });
         void queryClient.invalidateQueries({ queryKey: queryKeys.home() });
         void queryClient.invalidateQueries({ queryKey: queryKeys.allStoreProducts() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.fiscal() });
         resetForm();
         router.push('/vendas');
       } catch (error) {
@@ -293,6 +312,8 @@ export default function NewSalePage() {
             </div>
 
           </section>
+
+          <SaleInvoiceChoice value={invoiceChoice} onChange={setInvoiceChoice} disabled={loading} />
 
           <section className="relative rounded-2xl border border-ink-100 bg-white p-5">
             <h2 className="mb-3 text-sm font-semibold text-ink-900">Adicionar produto</h2>

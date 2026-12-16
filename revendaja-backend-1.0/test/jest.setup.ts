@@ -42,3 +42,15 @@ process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake';
 process.env.STRIPE_PRICE_STARTER = 'price_starter';
 process.env.STRIPE_PRICE_PREMIUM = 'price_premium';
 process.env.WEB_APP_URL = 'http://localhost:3001';
+
+// Notas fiscais: sempre desligado por padrão nos testes (sem `??`), para um token real do .env local
+// nunca emitir nada. Os testes do módulo injetam ou mockam o emissor.
+process.env.FOCUS_NFE_TOKEN = '';
+process.env.FISCAL_ENCRYPTION_KEY = '';
+
+// Monitor de gastos: nos testes nenhum provedor está conectado, mesmo que o .env local tenha as chaves.
+process.env.MONITOR_NEON_API_KEY = '';
+process.env.MONITOR_NEON_PROJECT_ID = '';
+process.env.MONITOR_FLY_TOKEN = '';
+process.env.MONITOR_UPSTASH_EMAIL = '';
+process.env.MONITOR_UPSTASH_API_KEY = '';

@@ -199,3 +199,38 @@ export async function requestDetailed<T>(
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   return (await requestDetailed<T>(path, options)).data;
 }
+
+async function sendForFile(path: string, token: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(`${API_URL}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+  } catch (error) {
+    console.warn(`[http] GET ${path} falhou:`, error);
+    throw new NetworkError();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Arquivo de uma rota autenticada (XML, DANFE, .zip). Em caso de erro a API continua respondendo JSON.
+export async function requestBlob(path: string, timeoutMs = 60000): Promise<Blob> {
+  let token = await getFreshAccessToken();
+  let response = await sendForFile(path, token, timeoutMs);
+
+  if (response.status === 401) {
+    token = await recoverFromUnauthorized(token);
+    response = await sendForFile(path, token, timeoutMs);
+  }
+
+  if (!isSuccess(response.status)) {
+    const data: unknown = await response.json().catch(() => null);
+    const error = toApiError(response.status, data);
+    if (response.status === 401) await endSession(error.message);
+    throw error;
+  }
+  return response.blob();
+}

@@ -29,7 +29,13 @@ const MAX_TOTAL_CENTS = 999_999_999_999;
 // Ordem estável dos itens no detalhe (a tabela não guarda a posição no carrinho).
 const SALE_INCLUDE = {
   items: { orderBy: [{ productName: 'asc' }, { id: 'asc' }] },
+  fiscalInvoices: { where: { activeSaleId: { not: null } }, select: { id: true }, take: 1 },
 } satisfies Prisma.SaleInclude;
+
+// Venda sem nota fiscal emitida nem em emissão: a única que pode ser cancelada.
+const WITHOUT_ACTIVE_INVOICE = {
+  fiscalInvoices: { none: { activeSaleId: { not: null } } },
+} satisfies Prisma.SaleWhereInput;
 
 type SaleWithItems = Prisma.SaleGetPayload<{ include: typeof SALE_INCLUDE }>;
 type SaleRow = Prisma.SaleGetPayload<Record<string, never>>;
@@ -69,6 +75,7 @@ function mapSale(row: SaleWithItems): Sale {
     cashChangeFor: row.cashChangeFor === null ? null : row.cashChangeFor.toNumber(),
     discount: row.discount.toNumber(),
     couponCode: row.couponCode,
+    hasActiveInvoice: (row.fiscalInvoices?.length ?? 0) > 0,
   };
 }
 
@@ -385,7 +392,13 @@ export const salesRepository = {
   // registrada pela própria loja não reserva estoque de cliente.
   findExpiredOnlineOrders(cutoff: Date, limit: number): Promise<{ id: string; storeId: string }[]> {
     return prisma.sale.findMany({
-      where: { source: 'online', status: 'pending', createdAt: { lt: cutoff } },
+      where: {
+        source: 'online',
+        status: 'pending',
+        createdAt: { lt: cutoff },
+        // Pedido que já saiu com nota (entrega paga na porta, por exemplo) não expira sozinho.
+        ...WITHOUT_ACTIVE_INVOICE,
+      },
       select: { id: true, storeId: true },
       orderBy: { createdAt: 'asc' },
       take: limit,
@@ -401,7 +414,7 @@ export const salesRepository = {
     return prisma.$transaction(
       async (tx): Promise<CancelSaleResult> => {
         const { count } = await tx.sale.updateMany({
-          where: { id, storeId, status: 'pending' },
+          where: { id, storeId, status: 'pending', ...WITHOUT_ACTIVE_INVOICE },
           data: { status: 'cancelled' },
         });
 
@@ -456,6 +469,7 @@ export const salesRepository = {
 
         const sale = mapSale(row);
         if (count === 1) return { kind: 'cancelled', sale };
+        if (row.status === 'pending') return { kind: 'has_invoice' };
         return row.status === 'cancelled'
           ? { kind: 'already_cancelled', sale }
           : { kind: 'paid', sale };

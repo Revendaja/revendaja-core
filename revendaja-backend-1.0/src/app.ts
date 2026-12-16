@@ -27,6 +27,7 @@ import { storeRoutes } from './modules/store/store.routes';
 import { catalogRoutes } from './modules/catalog/catalog.routes';
 import { couponsRoutes } from './modules/coupons/coupons.routes';
 import { salesRoutes } from './modules/sales/sales.routes';
+import { fiscalRoutes } from './modules/fiscal/fiscal.routes';
 import { homeRoutes } from './modules/home/home.routes';
 import { storefrontRoutes } from './modules/storefront/storefront.routes';
 import { uploadsRoutes } from './modules/uploads/uploads.routes';
@@ -34,6 +35,7 @@ import { notificationRoutes } from './modules/notifications/notifications.routes
 import { billingRoutes } from './modules/billing/billing.routes';
 import { aiRoutes } from './modules/ai/ai.routes';
 import { adminRoutes } from './modules/admin/admin.routes';
+import { costsRoutes } from './modules/costs/costs.routes';
 import { MAX_IMAGE_BYTES } from './shared/s3';
 
 // Sem anotação explícita de retorno: o tipo real do Fastify aqui carrega o
@@ -125,6 +127,7 @@ export async function buildApp() {
   await app.register(catalogRoutes);
   await app.register(salesRoutes);
   await app.register(couponsRoutes);
+  await app.register(fiscalRoutes);
   await app.register(homeRoutes);
   await app.register(storefrontRoutes);
   await app.register(uploadsRoutes);
@@ -132,6 +135,7 @@ export async function buildApp() {
   await app.register(billingRoutes);
   await app.register(aiRoutes);
   await app.register(adminRoutes);
+  await app.register(costsRoutes);
 
   return app;
 }

@@ -19,7 +19,12 @@ describe('salesRepository.findExpiredOnlineOrders', () => {
 
     expect(result).toEqual([{ id: 'sale-1', storeId: 'store-1' }]);
     expect(saleFindMany).toHaveBeenCalledWith({
-      where: { source: 'online', status: 'pending', createdAt: { lt: cutoff } },
+      where: {
+        source: 'online',
+        status: 'pending',
+        createdAt: { lt: cutoff },
+        fiscalInvoices: { none: { activeSaleId: { not: null } } },
+      },
       select: { id: true, storeId: true },
       orderBy: { createdAt: 'asc' },
       take: 100,

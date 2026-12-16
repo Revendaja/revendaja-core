@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { saleInvoiceChoiceSchema } from '../fiscal/fiscal.schema';
 
 // Formas de pagamento das RESPOSTAS. `on_account` (fiado) já existiu e segue no enum do banco:
 // vendas antigas com essa forma de pagamento continuam aparecendo na lista e no detalhe.
@@ -47,6 +48,9 @@ export const createSaleSchema = z
     items: saleItemsSchema,
     // Data da venda (ISO-8601). Ausente/null = agora.
     soldAt: soldAtSchema.nullish(),
+    // Nota fiscal desta venda: sem nota, NFC-e ou NF-e (com os dados do cliente). Ausente/null = vale
+    // a configuração da loja (emissão automática ligada ou não).
+    invoice: saleInvoiceChoiceSchema.nullish(),
   })
   .refine((data) => data.installments == null || data.paymentMethod === 'card', {
     message: 'Parcelas só se aplicam ao pagamento no cartão.',

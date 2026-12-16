@@ -37,6 +37,14 @@ const GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: 'Fiscal',
+    items: [
+      { label: 'Notas fiscais', href: '/fiscal', icon: 'file' },
+      { label: 'Tributos', href: '/fiscal/tributos', icon: 'percent' },
+      { label: 'Configuração fiscal', href: '/fiscal/configuracao', icon: 'shield' },
+    ],
+  },
+  {
     title: 'Loja',
     items: [
       { label: 'Minha loja', href: '/loja', icon: 'store' },

@@ -7,6 +7,10 @@ export const STORE_PLAN_NAMES: Record<StorePlan, string> = {
   premium: 'Pro',
 };
 
+// Planos que podem emitir nota fiscal (cada empresa e cada nota têm custo no emissor). Ver, baixar e
+// cancelar notas já emitidas continua liberado em qualquer plano.
+export const FISCAL_PLANS: readonly StorePlan[] = ['premium'];
+
 // Limites e recursos liberados por plano (ver docs/CUSTOS_E_PLANOS.md para a proposta completa).
 // `maxProducts: null` = sem limite de produtos.
 export interface StorePlanLimits {

@@ -34,10 +34,18 @@ export function saleContentKey(input: {
   paymentMethod: string;
   installments?: number;
   soldAt?: string;
+  invoice?: object;
   items: { storeProductId: string; quantity: number }[];
 }): string {
   const items = [...input.items]
     .sort((a, b) => (a.storeProductId < b.storeProductId ? -1 : 1))
     .map((item) => `${item.storeProductId}:${item.quantity}`);
-  return JSON.stringify([input.customerName, input.paymentMethod, input.installments ?? null, input.soldAt ?? null, items]);
+  return JSON.stringify([
+    input.customerName,
+    input.paymentMethod,
+    input.installments ?? null,
+    input.soldAt ?? null,
+    items,
+    input.invoice ?? null,
+  ]);
 }
